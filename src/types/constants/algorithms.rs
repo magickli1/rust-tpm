@@ -1,0 +1,42 @@
+//! `TPM_ALG_*` algorithm identifiers (TPM 2.0 Library Part 2 `TPM_ALG_ID`).
+
+// --- TPM_ALG ---
+pub const TPM_ALG_ERROR: u16 = 0x0000;
+pub const TPM_ALG_RSA: u16 = 0x0001;
+pub const TPM_ALG_TDES: u16 = 0x0003;
+pub const TPM_ALG_SHA1: u16 = 0x0004;
+pub const TPM_ALG_HMAC: u16 = 0x0005;
+pub const TPM_ALG_AES: u16 = 0x0006;
+pub const TPM_ALG_MGF1: u16 = 0x0007;
+pub const TPM_ALG_KEYEDHASH: u16 = 0x0008;
+pub const TPM_ALG_XOR: u16 = 0x000A;
+pub const TPM_ALG_SHA256: u16 = 0x000B;
+pub const TPM_ALG_SHA384: u16 = 0x000C;
+pub const TPM_ALG_SHA512: u16 = 0x000D;
+pub const TPM_ALG_NULL: u16 = 0x0010;
+pub const TPM_ALG_SM3_256: u16 = 0x0012;
+pub const TPM_ALG_SM4: u16 = 0x0013;
+pub const TPM_ALG_RSASSA: u16 = 0x0014;
+pub const TPM_ALG_RSAES: u16 = 0x0015;
+pub const TPM_ALG_RSAPSS: u16 = 0x0016;
+pub const TPM_ALG_OAEP: u16 = 0x0017;
+pub const TPM_ALG_ECDSA: u16 = 0x0018;
+pub const TPM_ALG_ECDH: u16 = 0x0019;
+pub const TPM_ALG_ECDAA: u16 = 0x001A;
+pub const TPM_ALG_SM2: u16 = 0x001B;
+pub const TPM_ALG_ECSCHNORR: u16 = 0x001C;
+pub const TPM_ALG_ECMQV: u16 = 0x001D;
+pub const TPM_ALG_KDF1_SP800_56A: u16 = 0x0020;
+pub const TPM_ALG_KDF2: u16 = 0x0021;
+pub const TPM_ALG_KDF1_SP800_108: u16 = 0x0022;
+pub const TPM_ALG_ECC: u16 = 0x0023;
+pub const TPM_ALG_SYMCIPHER: u16 = 0x0025;
+pub const TPM_ALG_CAMELLIA: u16 = 0x0026;
+pub const TPM_ALG_SHA3_256: u16 = 0x0027;
+pub const TPM_ALG_SHA3_384: u16 = 0x0028;
+pub const TPM_ALG_SHA3_512: u16 = 0x0029;
+pub const TPM_ALG_CTR: u16 = 0x0040;
+pub const TPM_ALG_OFB: u16 = 0x0041;
+pub const TPM_ALG_CBC: u16 = 0x0042;
+pub const TPM_ALG_CFB: u16 = 0x0043;
+pub const TPM_ALG_ECB: u16 = 0x0044;

@@ -1,0 +1,31 @@
+//! Part 3 — Attestation Commands (`TPM2_Quote`, `TPM2_Certify`, audit digests, …).
+
+use crate::command::constants::*;
+use crate::command::context::{CommandRequest, Context};
+use crate::command::error::Result;
+use crate::command::handles::KeyHandle;
+use crate::command::structures::*;
+use crate::command::tpmi::AuthHandle;
+use crate::tcti::Tcti;
+
+use super::{decode_audit_digest, AuditDigestResponse};
+
+impl<T: Tcti> Context<T> {
+    /// `TPM2_GetCommandAuditDigest`. Returns [`AuditDigestResponse`]. `sign_handle` `None` means `TPM_RH_NULL`.
+    pub fn get_command_audit_digest(
+        &mut self,
+        privacy_handle: AuthHandle,
+        sign_handle: Option<KeyHandle>,
+        qualifying_data: Data,
+        in_scheme: SignatureScheme,
+    ) -> Result<AuditDigestResponse> {
+        let rsp = self.execute(
+            CommandRequest::new(TPM_CC_GET_COMMAND_AUDIT_DIGEST)
+                .auth_handle(privacy_handle.value())
+                .auth_handle(sign_handle.map_or(TPM_RH_NULL, KeyHandle::value))
+                .param(&qualifying_data)
+                .param(&in_scheme),
+        )?;
+        decode_audit_digest(rsp, TPM_ST_ATTEST_COMMAND_AUDIT)
+    }
+}

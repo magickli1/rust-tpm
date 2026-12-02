@@ -1,0 +1,319 @@
+# Run rust-tpm library integration tests against swtpm / mssim (not shipping a simulator).
+name: Library simulator tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -Dwarnings
+  # Pinned TCG reference TPM (mssim) — keep URL/REF in sync with maintainers.
+  MSSIM_GIT_URL: https://github.com/TrustedComputingGroup/TPM.git
+  MSSIM_GIT_REF: 3b1f0e623f244abe2015df9e3ba86de5c9118524
+  # Ubuntu distro swtpm is built --without-cuse; pin a CUSE-capable source build.
+  SWTPM_CUSE_GIT_URL: https://github.com/stefanberger/swtpm.git
+  SWTPM_CUSE_GIT_REF: v0.8.2
+
+jobs:
+  # PR-hard live gate: fails the workflow when swtpm integration fails.
+  swtpm:
+    name: Check library e2e (swtpm)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install swtpm from distro packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y swtpm swtpm-tools tpm2-tools
+          command -v swtpm
+          swtpm --version
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92.0"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Library tests against swtpm
+        run: cargo test --locked --features integration-swtpm -- --test-threads=1
+
+  # DeviceTcti smoke via swtpm CUSE (/dev/tpm0). Ubuntu-24.04 GHA VM only
+  # (no matrix / Fedora / Windows). Distro swtpm omits CUSE; this job builds
+  # a cached prefix with --with-cuse. Needs VM sudo + cuse (not a job
+  # container). Does not replace socket swtpm coverage above.
+  device-cuse:
+    name: Check device TCTI (swtpm cuse)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install swtpm CUSE build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential autoconf-archive automake libtool pkg-config \
+            libssl-dev libseccomp-dev libtpms-dev libfuse-dev \
+            libtasn1-6-dev libjson-glib-dev libglib2.0-dev \
+            git ca-certificates
+          sudo modprobe cuse
+          test -e /dev/cuse
+          # Distro binary must remain without cuse (baseline).
+          if command -v swtpm >/dev/null 2>&1; then
+            if swtpm cuse --help >/dev/null 2>&1; then
+              echo "unexpected: distro swtpm already has cuse"
+            else
+              echo "distro swtpm lacks cuse (expected)"
+            fi
+          fi
+
+      - name: Cache swtpm ${{ env.SWTPM_CUSE_GIT_REF }} (cuse)
+        id: cache-swtpm-cuse
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/swtpm-cuse-prefix
+          key: swtpm-cuse-${{ env.SWTPM_CUSE_GIT_REF }}-${{ runner.os }}-v1
+
+      - name: Build swtpm with --with-cuse
+        if: steps.cache-swtpm-cuse.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          PREFIX="${{ runner.temp }}/swtpm-cuse-prefix"
+          rm -rf swtpm-src "${PREFIX}"
+          git clone --depth 1 --branch "${SWTPM_CUSE_GIT_REF}" "${SWTPM_CUSE_GIT_URL}" swtpm-src
+          cd swtpm-src
+          ./autogen.sh \
+            --prefix="${PREFIX}" \
+            --with-openssl \
+            --with-cuse \
+            --without-selinux \
+            --disable-tests
+          make -j"$(nproc)"
+          make install
+          "${PREFIX}/bin/swtpm" cuse --help | head -n 5
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92.0"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Start CUSE TPM and run DeviceTcti smoke
+        env:
+          SWTPM_PREFIX: ${{ runner.temp }}/swtpm-cuse-prefix
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="${SWTPM_PREFIX}/lib/swtpm:${LD_LIBRARY_PATH:-}"
+          test -x "${SWTPM_PREFIX}/bin/swtpm"
+          "${SWTPM_PREFIX}/bin/swtpm" cuse --help >/dev/null
+          STATE="$(mktemp -d)"
+          chmod 777 "${STATE}"
+          # cuse has no --daemon; sudo -b backgrounds after auth. Root is
+          # required to open /dev/cuse (see swtpm(8)).
+          sudo -b -E env "LD_LIBRARY_PATH=${LD_LIBRARY_PATH}" \
+            "${SWTPM_PREFIX}/bin/swtpm" cuse -n tpm0 --tpm2 \
+            --tpmstate "dir=${STATE}" \
+            --pid "file=${STATE}/swtpm.pid" \
+            --flags not-need-init,startup-clear \
+            --log "file=${STATE}/swtpm.log,level=5"
+          cleanup() {
+            if [ -f "${STATE}/swtpm.pid" ]; then
+              sudo kill "$(sudo cat "${STATE}/swtpm.pid")" 2>/dev/null || true
+            fi
+            sudo rm -f /dev/tpm0
+            sudo rm -rf "${STATE}"
+          }
+          trap cleanup EXIT
+          python3 - <<'PY'
+          import os, time, sys
+          deadline = time.time() + 15
+          while time.time() < deadline:
+              if os.path.exists("/dev/tpm0"):
+                  sys.exit(0)
+              time.sleep(0.1)
+          sys.exit("CUSE /dev/tpm0 did not appear")
+          PY
+          sudo chmod a+rw /dev/tpm0
+          cargo test --locked --features device --test tcti \
+            device::getcap::getcap_dev_tpm0 -- --ignored --exact --nocapture \
+            | tee "${STATE}/cargo-test.log"
+          grep -E '^running 1 test$' "${STATE}/cargo-test.log"
+
+  # PR-hard: examples must talk to a live swtpm (not compile-only).
+  examples:
+    name: Check examples (swtpm)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install swtpm from distro packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y swtpm swtpm-tools
+          command -v swtpm
+          swtpm --version
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92.0"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Start swtpm and run examples
+        run: |
+          set -euo pipefail
+          STATE="$(mktemp -d)"
+          swtpm socket --tpm2 -p 2321 --ctrl type=tcp,port=2322 \
+            --flags not-need-init \
+            --tpmstate "dir=${STATE}" \
+            --locality allow-set-locality &
+          SWTPM_PID=$!
+          cleanup() {
+            kill "${SWTPM_PID}" 2>/dev/null || true
+            wait "${SWTPM_PID}" 2>/dev/null || true
+            rm -rf "${STATE}"
+          }
+          trap cleanup EXIT
+          python3 - <<'PY'
+          import socket, time, sys
+          deadline = time.time() + 15
+          while time.time() < deadline:
+              try:
+                  with socket.create_connection(("127.0.0.1", 2321), timeout=0.2):
+                      sys.exit(0)
+              except OSError:
+                  time.sleep(0.1)
+          sys.exit("swtpm did not accept connections on 127.0.0.1:2321")
+          PY
+          # self_test last: it issues Shutdown, which resets PCR and session
+          # state that the sibling examples share.
+          for example in \
+            startup \
+            get_random \
+            get_capability \
+            start_auth_session \
+            create_primary \
+            read_public \
+            get_time \
+            clock \
+            clear_control \
+            clear \
+            hash_sequence \
+            hmac \
+            create_sign \
+            quote \
+            seal_unseal \
+            credential \
+            certify \
+            encrypt_decrypt \
+            rsa_encrypt \
+            ecdh \
+            nv \
+            nv_special \
+            nv_certify \
+            pcr \
+            pcr_extend \
+            pcr_event \
+            context_save \
+            evict_control \
+            duplicate_import \
+            policy_session \
+            salted_session \
+            audit \
+            dictionary_attack \
+            self_test
+          do
+            echo "::group::example ${example}"
+            cargo run --locked --example "${example}"
+            echo "::endgroup::"
+          done
+
+  mssim:
+    name: Check mssim and combined coverage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install mssim build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config libssl-dev swtpm swtpm-tools tpm2-tools
+
+      - name: Cache mssim ${{ env.MSSIM_GIT_REF }}
+        id: cache-mssim
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mssim-prefix
+          key: mssim-${{ env.MSSIM_GIT_REF }}-${{ runner.os }}-v1
+
+      - name: Build TCG reference simulator
+        if: steps.cache-mssim.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          PREFIX="${{ runner.temp }}/mssim-prefix"
+          mkdir -p "${PREFIX}/bin"
+          git clone --filter=blob:none "${MSSIM_GIT_URL}" tcg-tpm
+          cd tcg-tpm
+          git checkout "${MSSIM_GIT_REF}"
+          cd TPMCmd
+          cmake -S . -B build -G Ninja
+          cmake --build build
+          # Locate simulator binary produced by the build.
+          BIN=$(find build -type f \( -name Simulator -o -name tpm2-simulator -o -name tpm_server \) -perm -111 | head -n1)
+          test -n "${BIN}" || { echo "simulator binary not found"; find build -type f | head -100; exit 1; }
+          cp -v "${BIN}" "${PREFIX}/bin/tpm_server"
+          chmod +x "${PREFIX}/bin/tpm_server"
+
+      - name: Put mssim on PATH
+        run: |
+          set -euo pipefail
+          echo "${{ runner.temp }}/mssim-prefix/bin" >> "$GITHUB_PATH"
+          test -x "${{ runner.temp }}/mssim-prefix/bin/tpm_server"
+          # TCG Simulator CLI is positional PortNum (not IBM `-port`).
+          # `-h` prints Usage on stderr and exits 1 — capture first so `pipefail`
+          # does not treat the help exit as a failed grep pipeline.
+          help_out="$("${{ runner.temp }}/mssim-prefix/bin/tpm_server" -h 2>&1 || true)"
+          printf '%s\n' "$help_out" | head -n 20
+          printf '%s\n' "$help_out" | grep -qi 'PortNum'
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92.0"
+          components: llvm-tools-preview
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Check combined line coverage
+        env:
+          TPM_SERVER: ${{ runner.temp }}/mssim-prefix/bin/tpm_server
+        run: |
+          cargo llvm-cov clean --workspace
+          cargo llvm-cov --locked --no-report --no-default-features --features swtpm,mssim,serde,json
+          cargo llvm-cov --locked --no-report --features integration-swtpm -- --test-threads=1
+          cargo llvm-cov --locked --no-report --features integration-mssim
+          cargo llvm-cov report --lcov --output-path lcov-simulators.info --fail-under-lines 90
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lcov-simulators
+          path: lcov-simulators.info

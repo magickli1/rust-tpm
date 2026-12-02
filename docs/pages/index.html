@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>rust-tpm — pure-Rust TPM 2.0 library</title>
+  <meta name="description" content="Pure-Rust TPM 2.0 library: types, Context command API, device and simulator transports, event-log parsing.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --bg-accent: #ebe6dc;
+      --ink: #1a1f1c;
+      --muted: #5a635c;
+      --line: #d4cec2;
+      --accent: #b45309;
+      --accent-ink: #7c2d12;
+      --card: #fffcf7;
+      --focus: #0f766e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 500px at 10% -10%, #e8efe9 0%, transparent 55%),
+        radial-gradient(900px 420px at 100% 0%, #efe6d8 0%, transparent 50%),
+        var(--bg);
+      font: 16px/1.55 "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    }
+
+    a { color: var(--accent-ink); text-underline-offset: 0.15em; }
+    a:hover { color: var(--focus); }
+
+    .wrap {
+      max-width: 44rem;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 3.5rem;
+    }
+
+    header {
+      display: flex;
+      align-items: flex-start;
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+
+    .mark {
+      flex: 0 0 auto;
+      width: 3rem;
+      height: 3rem;
+      border-radius: 0.65rem;
+      background: linear-gradient(145deg, #1f2933, #0f766e);
+      color: #f8faf8;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      font-size: 0.95rem;
+      box-shadow: 0 8px 20px rgba(15, 23, 20, 0.12);
+    }
+
+    h1 {
+      margin: 0 0 0.35rem;
+      font-size: clamp(1.75rem, 4vw, 2.15rem);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+    }
+
+    .tagline {
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.05rem;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin: 1.5rem 0 2rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.65rem 1.05rem;
+      border-radius: 0.45rem;
+      text-decoration: none;
+      font-weight: 600;
+      border: 1px solid transparent;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--ink);
+      color: #f8faf8;
+    }
+
+    .btn-primary:hover {
+      background: #0f766e;
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: var(--card);
+      color: var(--ink);
+      border-color: var(--line);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--focus);
+      color: var(--focus);
+    }
+
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 0.75rem;
+      padding: 1.15rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    h2 {
+      margin: 0 0 0.65rem;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    p { margin: 0 0 0.75rem; }
+    p:last-child { margin-bottom: 0; }
+
+    ul {
+      margin: 0;
+      padding-left: 1.15rem;
+    }
+
+    li { margin: 0.3rem 0; }
+
+    code {
+      font-family: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+      font-size: 0.92em;
+      background: var(--bg-accent);
+      padding: 0.1em 0.35em;
+      border-radius: 0.25rem;
+    }
+
+    footer {
+      margin-top: 1.75rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    footer a { color: var(--muted); }
+    footer a:hover { color: var(--focus); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="mark" aria-hidden="true">rt</div>
+      <div>
+        <h1>rust-tpm</h1>
+        <p class="tagline">Pure-Rust TPM 2.0 host library — types, Context, TCTIs, and event logs, without libtss2.</p>
+      </div>
+    </header>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="rust_tpm/">API documentation</a>
+      <a class="btn btn-secondary" href="https://github.com/magickli1/rust-tpm">GitHub</a>
+      <a class="btn btn-secondary" href="https://github.com/magickli1/rust-tpm/blob/main/README.md">README</a>
+    </div>
+
+    <section>
+      <h2>Overview</h2>
+      <p>
+        Crate <code>rust_tpm</code> is a pure-Rust TPM 2.0 host stack: Part&nbsp;2 types, a
+        <code>Context</code> command executor, device/swtpm/mssim transports, and event-log parsing.
+        Open a TPM with a name/conf string such as <code>swtpm:host=127.0.0.1,port=2321</code> or
+        <code>device:/dev/tpmrm0</code>. Full intro, features, errors, and examples are in the
+        <a href="rust_tpm/">crate rustdoc</a>.
+      </p>
+    </section>
+
+    <section>
+      <h2>Library layout</h2>
+      <ul>
+        <li><code>types</code> — Part 2 structures and selectors</li>
+        <li><code>tcti</code> — device / swtpm / mssim backends</li>
+        <li><code>command</code> — <code>Context</code> methods and response types</li>
+        <li><code>eventlog</code> — TCG, CEL, and IMA event logs</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Build docs locally</h2>
+      <p><code>cargo doc --no-deps --all-features -p rust-tpm</code></p>
+      <p>Then open <code>target/doc/rust_tpm/index.html</code>.</p>
+    </section>
+
+    <footer>
+      <a href="https://github.com/magickli1/rust-tpm/blob/main/CONTRIBUTING.md">Contributing</a>
+      ·
+      <a href="https://github.com/magickli1/rust-tpm/blob/main/LICENSE">BSD-2-Clause</a>
+      ·
+      <a href="rust_tpm/">rustdoc</a>
+    </footer>
+  </main>
+</body>
+</html>

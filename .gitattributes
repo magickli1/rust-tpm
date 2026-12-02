@@ -1,0 +1,6 @@
+# Event-log fixtures must keep stable bytes across platforms.
+# Windows core.autocrlf would otherwise turn ima-ng ASCII into CRLF and
+# break byte-equal checks against synthetic_ima() (kernel field-array hash).
+tests/eventlog/testdata/**/*.txt text eol=lf
+tests/eventlog/testdata/**/*.md text eol=lf
+tests/eventlog/testdata/**/*.bin binary
