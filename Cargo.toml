@@ -1,0 +1,231 @@
+[package]
+name = "rust-tpm"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-2-Clause"
+rust-version = "1.92"
+repository = "https://github.com/magickli1/rust-tpm"
+description = "Native Rust TSS2 software stack (types, TCTI, context, event log)"
+readme = "README.md"
+include = ["/src/**", "/tests/**", "/examples/**", "/README.md", "/LICENSE", "/SECURITY.md"]
+
+[features]
+default = ["device", "swtpm", "mssim", "serde"]
+device = []
+swtpm = []
+mssim = []
+serde = []
+json = []
+integration-swtpm = ["swtpm"]
+integration-mssim = ["mssim"]
+
+[dependencies]
+aes = { version = "0.8.4", features = ["zeroize"] }
+cfb-mode = { version = "0.8.2", features = ["zeroize"] }
+cmac = "0.7.2"
+getrandom = { version = "0.4", features = ["sys_rng"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdh"] }
+rsa = { version = "0.10", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+zeroize = "1"
+x509-parser = "0.18.1"
+x509-verify = { version = "0.4.10", features = ["std", "x509", "sha2", "rsa", "ecdsa", "p256"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[[test]]
+name = "command"
+path = "tests/command/main.rs"
+
+[[test]]
+name = "docs"
+path = "tests/docs/main.rs"
+required-features = ["device"]
+
+[[test]]
+name = "tcti"
+path = "tests/tcti/main.rs"
+required-features = ["device", "swtpm", "mssim"]
+
+[[example]]
+name = "startup"
+path = "examples/startup.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "get_random"
+path = "examples/get_random.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "get_capability"
+path = "examples/get_capability.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "start_auth_session"
+path = "examples/start_auth_session.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "create_primary"
+path = "examples/create_primary.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "read_public"
+path = "examples/read_public.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "hash_sequence"
+path = "examples/hash_sequence.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "create_sign"
+path = "examples/create_sign.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "quote"
+path = "examples/quote.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "seal_unseal"
+path = "examples/seal_unseal.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "credential"
+path = "examples/credential.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "certify"
+path = "examples/certify.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "pcr"
+path = "examples/pcr.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "pcr_extend"
+path = "examples/pcr_extend.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "pcr_event"
+path = "examples/pcr_event.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "nv"
+path = "examples/nv.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "nv_certify"
+path = "examples/nv_certify.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "context_save"
+path = "examples/context_save.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "policy_session"
+path = "examples/policy_session.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "salted_session"
+path = "examples/salted_session.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "audit"
+path = "examples/audit.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "get_time"
+path = "examples/get_time.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "clock"
+path = "examples/clock.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "clear_control"
+path = "examples/clear_control.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "clear"
+path = "examples/clear.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "hmac"
+path = "examples/hmac.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "encrypt_decrypt"
+path = "examples/encrypt_decrypt.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "rsa_encrypt"
+path = "examples/rsa_encrypt.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "ecdh"
+path = "examples/ecdh.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "evict_control"
+path = "examples/evict_control.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "dictionary_attack"
+path = "examples/dictionary_attack.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "duplicate_import"
+path = "examples/duplicate_import.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "nv_special"
+path = "examples/nv_special.rs"
+required-features = ["swtpm"]
+
+[[example]]
+name = "self_test"
+path = "examples/self_test.rs"
+required-features = ["swtpm"]
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+missing_safety_doc = "warn"
+allow_attributes_without_reason = "warn"
