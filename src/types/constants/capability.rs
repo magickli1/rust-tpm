@@ -1,0 +1,15 @@
+//! `TPM_CAP_*` capability selectors (TPM 2.0 Library Part 2 `TPM_CAP`).
+
+// --- TPM_CAP ---
+pub const TPM_CAP_ALGS: u32 = 0x0000_0000;
+pub const TPM_CAP_HANDLES: u32 = 0x0000_0001;
+pub const TPM_CAP_COMMANDS: u32 = 0x0000_0002;
+pub const TPM_CAP_PP_COMMANDS: u32 = 0x0000_0003;
+pub const TPM_CAP_AUDIT_COMMANDS: u32 = 0x0000_0004;
+pub const TPM_CAP_PCRS: u32 = 0x0000_0005;
+pub const TPM_CAP_TPM_PROPERTIES: u32 = 0x0000_0006;
+pub const TPM_CAP_PCR_PROPERTIES: u32 = 0x0000_0007;
+pub const TPM_CAP_ECC_CURVES: u32 = 0x0000_0008;
+pub const TPM_CAP_AUTH_POLICIES: u32 = 0x0000_0009;
+pub const TPM_CAP_ACT: u32 = 0x0000_000A;
+pub const TPM_CAP_VENDOR_PROPERTY: u32 = 0x0000_0100;

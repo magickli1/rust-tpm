@@ -1,0 +1,37 @@
+# Build
+/target/
+**/*.rs.bk
+*.pdb
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Coverage / tooling
+coverage/
+lcov.info
+*.profraw
+*.profdata
+/tarpaulin-report.html
+/cobertura.xml
+
+# Local / secrets
+.env
+.env.*
+*.pem
+*.key
+*.ctx
+key.priv
+key.pub
+prim.ctx
+!**/testdata/**
+
+# Local working docs (keep untracked)
+/docs/
+
+# Local throwaway scripts
+.tmp_*
