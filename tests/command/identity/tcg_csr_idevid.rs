@@ -99,3 +99,49 @@ fn rejects_bad_version_pad_hash_and_trailing_bytes() {
     assert!(TcgCsrIdevId::from_bytes(&[]).is_err());
     assert!(TcgCsrIdevId::from_bytes(&[0x01, 0x00, 0x01, 0x00]).is_err());
 }
+
+fn set_u32(wire: &mut [u8], at: usize, value: u32) {
+    wire[at..at + 4].copy_from_slice(&value.to_be_bytes());
+}
+
+fn get_u32(wire: &[u8], at: usize) -> u32 {
+    u32::from_be_bytes(wire[at..at + 4].try_into().unwrap())
+}
+
+/// Grow the pad on the wire by `extra` bytes, keeping `contents` and `padSz` consistent.
+fn widen_pad(wire: &[u8], extra: usize) -> Vec<u8> {
+    let contents = get_u32(wire, 4) as usize;
+    let mut out = wire[..12 + contents].to_vec();
+    out.resize(out.len() + extra, 0);
+    out.extend_from_slice(&wire[12 + contents..]);
+    set_u32(&mut out, 4, (contents + extra) as u32);
+    let pad_sz = get_u32(&out, 72);
+    set_u32(&mut out, 72, pad_sz + extra as u32);
+    out
+}
+
+#[test]
+fn rejects_wire_hash_fields_pad_length_and_oversize() {
+    let wire = sample().to_bytes().unwrap();
+    assert!(TcgCsrIdevId::from_bytes(&widen_pad(&wire, 0)).is_ok());
+
+    for (offset, value) in [(20, 0), (20, 129), (16, 0x1234), (16, 0x0010)] {
+        let mut bad = wire.clone();
+        set_u32(&mut bad, offset, value);
+        assert!(
+            TcgCsrIdevId::from_bytes(&bad).is_err(),
+            "offset {offset} value {value:#x}"
+        );
+    }
+
+    assert!(TcgCsrIdevId::from_bytes(&widen_pad(&wire, 1)).is_err());
+    assert!(TcgCsrIdevId::from_bytes(&widen_pad(&wire, 16)).is_err());
+
+    let mut huge = wire.clone();
+    huge.resize((1 << 20) + 1, 0);
+    assert!(TcgCsrIdevId::from_bytes(&huge).is_err());
+    let mut big = sample();
+    big.boot_event_log = vec![0; 1 << 20];
+    big.zero_pad();
+    assert!(big.to_bytes().is_err());
+}

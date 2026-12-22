@@ -88,23 +88,94 @@ pub fn write_certificate_der<T: Tcti>(
             reason: "certificate larger than NV dataSize",
         });
     }
-    let mut offset = 0usize;
-    while offset < der.len() {
-        let end = (offset + NV_CHUNK).min(der.len());
-        ctx.nv_write(
-            NvAuth::Owner,
-            index,
-            MaxNvBuffer::try_from(der[offset..end].to_vec())?,
-            u16::try_from(offset).map_err(|_| Error::invalid("NV offset exceeds u16"))?,
-        )?;
-        offset = end;
-    }
+    write_slot(ctx, index, der)?;
     let got = read_certificate_der(ctx, nv_index)?;
     if got.as_slice() != der {
         return Err(Error::OutcomeUnknown {
             command: None,
             source: None,
             reason: "certificate read-back DER mismatch",
+        });
+    }
+    Ok(())
+}
+
+fn write_slot<T: Tcti>(ctx: &mut Context<T>, index: NvIndexHandle, bytes: &[u8]) -> Result<()> {
+    let mut offset = 0usize;
+    while offset < bytes.len() {
+        let end = (offset + NV_CHUNK).min(bytes.len());
+        ctx.nv_write(
+            NvAuth::Owner,
+            index,
+            MaxNvBuffer::try_from(bytes[offset..end].to_vec())?,
+            u16::try_from(offset).map_err(|_| Error::invalid("NV offset exceeds u16"))?,
+        )?;
+        offset = end;
+    }
+    Ok(())
+}
+
+/// Write concatenated certificate DER across `start..=end_inclusive` (`TPM2_NV_Write`).
+///
+/// `chain_der` is split into `slot_size`-byte pieces, written to consecutive
+/// indexes from `start`; the last piece holds the remainder. Each index must
+/// already be defined, owner-writable, and have a `dataSize` equal to its
+/// piece, so the final index is no larger than the bytes it holds and
+/// [`read_certificate_chain`] returns `chain_der` unchanged. All indexes are
+/// checked before any write. The written range is read back and compared.
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidInput`] when the range is inverted, `slot_size` is
+/// zero, `chain_der` is empty or not concatenated DER, the pieces need more
+/// indexes than the range holds, or an index is missing write access or has a
+/// different `dataSize`. Returns [`Error::OutcomeUnknown`] when the read-back
+/// bytes differ.
+pub fn write_certificate_chain<T: Tcti>(
+    ctx: &mut Context<T>,
+    start: u32,
+    end_inclusive: u32,
+    chain_der: &[u8],
+    slot_size: u16,
+) -> Result<()> {
+    if start > end_inclusive {
+        return Err(Error::invalid("certificate chain range"));
+    }
+    if slot_size == 0 {
+        return Err(Error::invalid("certificate chain slot size"));
+    }
+    if split_concatenated_der(chain_der)?.is_empty() {
+        return Err(Error::invalid("certificate chain is empty"));
+    }
+    let pieces: Vec<&[u8]> = chain_der.chunks(usize::from(slot_size)).collect();
+    let range_len = u64::from(end_inclusive - start) + 1;
+    if pieces.len() as u64 > range_len {
+        return Err(Error::invalid(
+            "certificate chain does not fit in NV index range",
+        ));
+    }
+    let mut handles = Vec::with_capacity(pieces.len());
+    let mut last = start;
+    for (index, piece) in (start..=end_inclusive).zip(&pieces) {
+        let handle = NvIndexHandle::new(index)?;
+        let public = ctx.nv_read_public(handle)?;
+        require_owner_access(public.nv_public.attributes(), true)?;
+        if usize::from(public.nv_public.data_size()) != piece.len() {
+            return Err(Error::invalid(
+                "NV dataSize differs from certificate chain slot",
+            ));
+        }
+        handles.push(handle);
+        last = index;
+    }
+    for (handle, piece) in handles.iter().zip(&pieces) {
+        write_slot(ctx, *handle, piece)?;
+    }
+    if read_certificate_chain(ctx, start, last)? != chain_der {
+        return Err(Error::OutcomeUnknown {
+            command: None,
+            source: None,
+            reason: "certificate chain read-back mismatch",
         });
     }
     Ok(())

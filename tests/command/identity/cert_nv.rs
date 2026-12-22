@@ -1,6 +1,6 @@
 use rust_tpm::abstraction::identity::{
     delete_certificate, read_certificate_chain, read_certificate_der, split_concatenated_der,
-    write_certificate_der,
+    write_certificate_chain, write_certificate_der,
 };
 use rust_tpm::mock::{
     self,
@@ -212,6 +212,61 @@ fn certificate_chain_reads_two_slots_then_stops() {
             expected.extend_from_slice(&second);
             assert_eq!(got, expected);
             assert_eq!(split_concatenated_der(&got).unwrap().len(), 2);
+        },
+    );
+}
+
+fn nv_write_at(index: u32, parameters: &str) -> Exchange {
+    let handles = format!("40 00 00 01 {}", hex_handle(index));
+    Exchange::new(0x137, &handles, 1, parameters, response(&[], 1))
+}
+
+#[test]
+fn certificate_chain_write_overflows_into_next_slot_and_reads_back() {
+    let attrs = NvIndexAttributes::owner_read_write();
+    let mut chain = bytes("30 03 02 01 01");
+    chain.extend(bytes("30 03 02 01 02"));
+    let start = 0x01C9_0100;
+    with_script(
+        vec![
+            public_at(start, attrs, 6),
+            public_at(start + 1, attrs, 4),
+            nv_write_at(start, "00 06 30 03 02 01 01 30 00 00"),
+            nv_write_at(start + 1, "00 04 03 02 01 02 00 00"),
+            public_at(start, attrs, 6),
+            nv_read_at(start, "00 06 00 00", &chain[..6]),
+            public_at(start + 1, attrs, 4),
+            nv_read_at(start + 1, "00 04 00 00", &chain[6..]),
+        ],
+        |ctx| write_certificate_chain(ctx, start, start + 0xFF, &chain, 6).unwrap(),
+    );
+}
+
+#[test]
+fn certificate_chain_write_rejects_overflow_and_slot_size_before_writing() {
+    let attrs = NvIndexAttributes::owner_read_write();
+    let mut chain = bytes("30 03 02 01 01");
+    chain.extend(bytes("30 03 02 01 02"));
+    let start = 0x01C9_0200;
+    with_script(vec![], |ctx| {
+        assert!(matches!(
+            write_certificate_chain(ctx, start, start, &chain, 6),
+            Err(Error::InvalidInput {
+                reason: "certificate chain does not fit in NV index range"
+            })
+        ));
+        assert!(write_certificate_chain(ctx, start, start + 1, &chain[..7], 6).is_err());
+        assert!(write_certificate_chain(ctx, start, start + 1, &chain, 0).is_err());
+    });
+    with_script(
+        vec![public_at(start, attrs, 6), public_at(start + 1, attrs, 8)],
+        |ctx| {
+            assert!(matches!(
+                write_certificate_chain(ctx, start, start + 1, &chain, 6),
+                Err(Error::InvalidInput {
+                    reason: "NV dataSize differs from certificate chain slot"
+                })
+            ));
         },
     );
 }

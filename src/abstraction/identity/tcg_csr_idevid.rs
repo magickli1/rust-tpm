@@ -76,6 +76,13 @@ impl TcgCsrIdevId {
             return Err(Error::invalid("TCG-CSR content alignment"));
         }
         let sig_len = u32_len(&self.signature)?;
+        if content_len
+            .saturating_add(12)
+            .saturating_add(self.signature.len())
+            > MAX_CSR
+        {
+            return Err(Error::invalid("TCG-CSR too large"));
+        }
         let mut out = Vec::with_capacity(12 + content_len + self.signature.len());
         push_u32(&mut out, TCG_CSR_IDEVID_STRUCT_VER);
         push_u32(&mut out, u32_len_usize(content_len)?);
@@ -114,6 +121,9 @@ impl TcgCsrIdevId {
         let mut csr = parse_content(&bytes[12..content_end])?;
         csr.signature = bytes[content_end..].to_vec();
         csr.check_hash()?;
+        if csr.pad.len() != csr.pad_len() {
+            return Err(Error::invalid("TCG-CSR pad length"));
+        }
         Ok(csr)
     }
 
@@ -214,7 +224,10 @@ impl TcgCsrIdevId {
         let alg = HashingAlgorithm::try_from(self.hash_alg)
             .map_err(|_| Error::invalid("TCG-CSR hashAlgoId"))?;
         let digest = alg.digest_size();
-        if digest != 0 && digest != self.hash_sz as usize {
+        if digest == 0 {
+            return Err(Error::invalid("TCG-CSR hashAlgoId"));
+        }
+        if digest != self.hash_sz as usize {
             return Err(Error::invalid("TCG-CSR hashSz"));
         }
         Ok(())

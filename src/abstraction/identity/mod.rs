@@ -43,7 +43,7 @@ mod tcg_csr_idevid;
 
 pub use cert_nv::{
     delete_certificate, read_certificate_at, read_certificate_chain, read_certificate_der,
-    split_concatenated_der, write_certificate_at, write_certificate_der,
+    split_concatenated_der, write_certificate_at, write_certificate_chain, write_certificate_der,
 };
 pub use cert_parse::{parse_certificate_summary, CertificateSummary};
 pub use device_ids::{
