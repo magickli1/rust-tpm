@@ -1,15 +1,15 @@
 //! Readable defaults for certificate NV indexes and persistent key handles.
 //!
-//! Defaults follow TCG EK Credential Profile and Provisioning Guidance; every
-//! field can be overridden with [`IdentityStorage::with_cert_nv`] /
-//! [`IdentityStorage::with_key_persistent`].
+//! Defaults follow the TCG EK Credential Profile and *TPM 2.0 Keys for Device
+//! Identity and Attestation* v1.10r9. Every field can be overridden with
+//! [`IdentityStorage::with_cert_nv`] / [`IdentityStorage::with_key_persistent`].
 
 use crate::abstraction::identity::nv_indexes::{
     HANDLE_EK_ECC_PERSISTENT, HANDLE_EK_PERSISTENT_TCG, HANDLE_IAK_PERSISTENT,
     HANDLE_IDEVID_PERSISTENT, NV_EK_CERT_ECC, NV_EK_CERT_ECC_NIST_P256_H2,
     NV_EK_CERT_ECC_NIST_P384_H3, NV_EK_CERT_ECC_NIST_P521_H4, NV_EK_CERT_ECC_SM2_P256_H5,
     NV_EK_CERT_RSA, NV_EK_CERT_RSA2048_H1, NV_EK_CERT_RSA3072_H6, NV_EK_CERT_RSA4096_H7,
-    NV_IAK_CERT_VENDOR_SAMPLE, NV_IDEVID_CERT_TCG,
+    NV_IAK_CERT_CHAIN_START, NV_IDEVID_CERT_CHAIN_START,
 };
 use crate::types::PrimaryTemplate;
 
@@ -125,20 +125,20 @@ impl IdentityStorage {
         }
     }
 
-    /// IAK: vendor-sample cert NV + common IAK persistent handle.
+    /// IAK: Table 4 chain start plus the Table 2 persistent handle.
     #[must_use]
     pub const fn iak_ecc_nist_p256() -> Self {
         Self {
-            cert_nv_index: NV_IAK_CERT_VENDOR_SAMPLE,
+            cert_nv_index: NV_IAK_CERT_CHAIN_START,
             key_persistent: HANDLE_IAK_PERSISTENT,
         }
     }
 
-    /// IDevID: TCG cert NV + TCG persistent handle.
+    /// IDevID: Table 4 chain start plus the Table 2 persistent handle.
     #[must_use]
     pub const fn idevid_ecc_nist_p256() -> Self {
         Self {
-            cert_nv_index: NV_IDEVID_CERT_TCG,
+            cert_nv_index: NV_IDEVID_CERT_CHAIN_START,
             key_persistent: HANDLE_IDEVID_PERSISTENT,
         }
     }
@@ -195,7 +195,7 @@ mod tests {
         assert_eq!(custom.key_persistent, 0x8102_00BB);
 
         let idev = IdentityStorage::idevid_ecc_nist_p256();
-        assert_eq!(idev.cert_nv_index, NV_IDEVID_CERT_TCG);
+        assert_eq!(idev.cert_nv_index, NV_IDEVID_CERT_CHAIN_START);
         assert_eq!(idev.key_persistent, HANDLE_IDEVID_PERSISTENT);
     }
 }

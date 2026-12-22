@@ -168,6 +168,9 @@ pub mod command;
 
 pub mod abstraction;
 
+pub use abstraction::identity;
+pub use abstraction::identity::IdentityKind;
+
 /// TCG, CEL, and IMA event logs.
 pub mod eventlog;
 

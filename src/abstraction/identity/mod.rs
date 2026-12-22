@@ -39,10 +39,11 @@ mod path_validate;
 mod pem;
 mod provision;
 mod pubkey_match;
+mod tcg_csr_idevid;
 
 pub use cert_nv::{
-    delete_certificate, read_certificate_at, read_certificate_der, write_certificate_at,
-    write_certificate_der,
+    delete_certificate, read_certificate_at, read_certificate_chain, read_certificate_der,
+    split_concatenated_der, write_certificate_at, write_certificate_der,
 };
 pub use cert_parse::{parse_certificate_summary, CertificateSummary};
 pub use device_ids::{
@@ -59,3 +60,4 @@ pub use provision::{
     IdentityPersist, IdentityReady,
 };
 pub use pubkey_match::{cert_spki_matches_tpm_public, require_cert_pubkey_match};
+pub use tcg_csr_idevid::{TcgCsrIdevId, TCG_CSR_IDEVID_CONTENT_VER, TCG_CSR_IDEVID_STRUCT_VER};

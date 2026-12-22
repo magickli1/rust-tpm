@@ -2,8 +2,10 @@
 
 use crate::abstraction::identity::pem::pem_to_der;
 use crate::command::context::Context;
-use crate::command::error::{Error, Result};
+use crate::command::error::{Error, ResponseCode, Result};
+use crate::command::types::TPM_RC_HANDLE;
 use crate::tcti::Tcti;
+use crate::types::constants::{CommandCode, TPM_CC_NV_READ};
 use crate::types::handles::NvIndexHandle;
 use crate::types::interface_types::{NvAuth, Provision};
 use crate::types::{MaxNvBuffer, NvIndexAttributes};
@@ -125,6 +127,86 @@ pub fn read_certificate_der<T: Tcti>(ctx: &mut Context<T>, nv_index: u32) -> Res
     Ok(bytes[..n].to_vec())
 }
 
+/// Walk `start..=end_inclusive` and concatenate each defined index.
+///
+/// Reading stops at the first index that is not defined (`TPM_RC_HANDLE`).
+/// Each slot is appended in full, so a DER certificate may span indexes.
+/// EK certificates stay on [`read_certificate_der`], which returns one certificate.
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidInput`] when `start` is above `end_inclusive`, the
+/// index is not an NV handle, or the index is not owner-readable.
+pub fn read_certificate_chain<T: Tcti>(
+    ctx: &mut Context<T>,
+    start: u32,
+    end_inclusive: u32,
+) -> Result<Vec<u8>> {
+    if start > end_inclusive {
+        return Err(Error::invalid("certificate chain range"));
+    }
+    let mut out = Vec::new();
+    let mut index = start;
+    loop {
+        let handle = NvIndexHandle::new(index)?;
+        let public = match ctx.nv_read_public(handle) {
+            Ok(public) => public,
+            Err(err) if index_absent(&err) => break,
+            Err(err) => return Err(err),
+        };
+        require_owner_access(public.nv_public.attributes(), false)?;
+        let size = public.nv_public.data_size();
+        let mut offset = 0u16;
+        while offset < size {
+            let n = 1024u16.min(size - offset);
+            let chunk = ctx.nv_read(NvAuth::Owner, handle, n, offset)?;
+            if chunk.as_bytes().len() != usize::from(n) {
+                return Err(Error::ResponseUnverified {
+                    command: CommandCode::from(TPM_CC_NV_READ),
+                    created_handle: None,
+                    reason: "NV_Read response length differs from requested chunk size",
+                });
+            }
+            out.extend_from_slice(chunk.as_bytes());
+            offset += n;
+        }
+        if index == end_inclusive {
+            break;
+        }
+        index += 1;
+    }
+    Ok(out)
+}
+
+/// Split a buffer of concatenated definite-length DER SEQUENCEs.
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidInput`] when a value is not a SEQUENCE, its length
+/// overruns the buffer, or a trailing fragment remains.
+pub fn split_concatenated_der(buf: &[u8]) -> Result<Vec<&[u8]>> {
+    let mut out = Vec::new();
+    let mut off = 0usize;
+    while off < buf.len() {
+        let n = der_total_len(&buf[off..])?;
+        if n == 0 || n > buf.len() - off {
+            return Err(Error::InvalidInput {
+                reason: "concatenated certificate DER truncated",
+            });
+        }
+        out.push(&buf[off..off + n]);
+        off += n;
+    }
+    Ok(out)
+}
+
+fn index_absent(err: &Error) -> bool {
+    match err {
+        Error::Tpm { rc, .. } => rc.base() == ResponseCode::HANDLE || rc.raw() == TPM_RC_HANDLE,
+        _ => false,
+    }
+}
+
 /// Undefine the certificate NV index (`TPM2_NV_UndefineSpace`, owner authorization).
 pub fn delete_certificate<T: Tcti>(ctx: &mut Context<T>, nv_index: u32) -> Result<()> {
     ctx.nv_undefine_space(Provision::Owner, NvIndexHandle::new(nv_index)?)
@@ -177,5 +259,14 @@ mod tests {
         assert!(der_total_len(&[0x31, 0x00]).is_err());
         assert!(der_total_len(&[0x30]).is_err());
         assert!(certificate_bytes(&[0x30, 0x05, 0x02, 0x01]).is_err());
+        let first = [0x30u8, 0x03, 0x02, 0x01, 0x01];
+        let second = [0x30u8, 0x03, 0x02, 0x01, 0x02];
+        let mut both = Vec::new();
+        both.extend_from_slice(&first);
+        both.extend_from_slice(&second);
+        let parts = split_concatenated_der(&both).unwrap();
+        assert_eq!(parts, vec![first.as_slice(), second.as_slice()]);
+        assert!(split_concatenated_der(&[0x30, 0x03, 0x02]).is_err());
+        assert!(split_concatenated_der(&[]).unwrap().is_empty());
     }
 }

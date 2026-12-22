@@ -1,5 +1,6 @@
 use rust_tpm::abstraction::identity::{
-    delete_certificate, read_certificate_der, write_certificate_der,
+    delete_certificate, read_certificate_chain, read_certificate_der, split_concatenated_der,
+    write_certificate_der,
 };
 use rust_tpm::mock::{
     self,
@@ -29,9 +30,37 @@ fn index_public(attrs: NvIndexAttributes, size: u16) -> Exchange {
 }
 
 fn nv_read(parameters: &str, data: &[u8]) -> Exchange {
+    nv_read_at(INDEX, parameters, data)
+}
+
+fn hex_handle(index: u32) -> String {
+    let b = index.to_be_bytes();
+    format!("{:02x} {:02x} {:02x} {:02x}", b[0], b[1], b[2], b[3])
+}
+
+fn public_at(index: u32, attrs: NvIndexAttributes, size: u16) -> Exchange {
+    let public = NvPublicBuilder::default()
+        .with_nv_index(NvIndexHandle::new(index).unwrap())
+        .with_name_alg(HashingAlgorithm::Sha256)
+        .with_attributes(attrs)
+        .with_data_size(size)
+        .build()
+        .unwrap();
+    let handles = hex_handle(index);
+    Exchange::new(
+        0x169,
+        &handles,
+        0,
+        "",
+        mock::nv_read_public(&public).unwrap(),
+    )
+}
+
+fn nv_read_at(index: u32, parameters: &str, data: &[u8]) -> Exchange {
+    let handles = format!("40 00 00 01 {}", hex_handle(index));
     Exchange::new(
         0x14e,
-        OWNER_AND_INDEX,
+        &handles,
         1,
         parameters,
         mock::nv_read_payload(data).unwrap(),
@@ -153,6 +182,36 @@ fn certificate_write_detects_a_different_der_on_readback() {
                     ..
                 })
             ))
+        },
+    );
+}
+
+#[test]
+fn certificate_chain_reads_two_slots_then_stops() {
+    let attrs = NvIndexAttributes::owner_read_write();
+    let first = bytes("30 03 02 01 01");
+    let second = bytes("30 03 02 01 02");
+    let start = 0x01C9_0200;
+    with_script(
+        vec![
+            public_at(start, attrs, 5),
+            nv_read_at(start, "00 05 00 00", &first),
+            public_at(start + 1, attrs, 5),
+            nv_read_at(start + 1, "00 05 00 00", &second),
+            Exchange::new(
+                0x169,
+                &hex_handle(start + 2),
+                0,
+                "",
+                mock::tpm_error_rc(0x0000_018B),
+            ),
+        ],
+        |ctx| {
+            let got = read_certificate_chain(ctx, start, start + 2).unwrap();
+            let mut expected = first.clone();
+            expected.extend_from_slice(&second);
+            assert_eq!(got, expected);
+            assert_eq!(split_concatenated_der(&got).unwrap().len(), 2);
         },
     );
 }
