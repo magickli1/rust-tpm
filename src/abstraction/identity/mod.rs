@@ -31,6 +31,7 @@
 
 mod cert_nv;
 mod cert_parse;
+mod cert_profile;
 mod device_ids;
 mod ek;
 mod locations;
@@ -39,6 +40,8 @@ mod path_validate;
 mod pem;
 mod provision;
 mod pubkey_match;
+mod signature_der;
+mod tcg_csr_create;
 mod tcg_csr_idevid;
 
 pub use cert_nv::{
@@ -46,6 +49,12 @@ pub use cert_nv::{
     split_concatenated_der, write_certificate_at, write_certificate_chain, write_certificate_der,
 };
 pub use cert_parse::{parse_certificate_summary, CertificateSummary};
+pub use cert_profile::{
+    parse_devid_certificate_profile, DevIdCertificateProfile, HardwareModuleName,
+    PermanentIdentifier, OID_TCG_CAP_INTENDED_USE_DEVID, OID_TCG_CAP_VERIFIED_TPM_FIXED,
+    OID_TCG_CAP_VERIFIED_TPM_RESIDENCY, OID_TCG_CAP_VERIFIED_TPM_RESTRICTED, OID_TCG_HW_TYPE_TPM2,
+    OID_TCG_ON_EK_PERM_ID_SHA256, OID_TCG_ON_EK_PERM_ID_SHA384,
+};
 pub use device_ids::{
     create_iak_ecc, create_idevid_ecc, default_iak_persistent, default_idevid_persistent,
     unpersist_device_id,
@@ -60,4 +69,6 @@ pub use provision::{
     IdentityPersist, IdentityReady,
 };
 pub use pubkey_match::{cert_spki_matches_tpm_public, require_cert_pubkey_match};
+pub use signature_der::tpm_signature_to_der;
+pub use tcg_csr_create::{create_tcg_csr_idevid, IakCreation, TcgCsrIdevIdRequest};
 pub use tcg_csr_idevid::{TcgCsrIdevId, TCG_CSR_IDEVID_CONTENT_VER, TCG_CSR_IDEVID_STRUCT_VER};
